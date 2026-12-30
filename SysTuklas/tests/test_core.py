@@ -74,3 +74,23 @@ def test_read_only_volumes_ignored():
     d[0]["readonly"] = True
     r = DiagnosticEngine().analyze([snap(i) for i in range(30)], [], d, {})
     assert r.counts["critical"] == 0
+
+
+def storage_severity(total_gb, free_gb):
+    gb = 1024**3
+    d = [{"device": "E:", "mountpoint": "E:\\", "fstype": "FAT32", "total": int(total_gb * gb),
+          "used": int((total_gb - free_gb) * gb), "free": int(free_gb * gb), "percent": 100 - free_gb / total_gb * 100}]
+    r = DiagnosticEngine().analyze([snap(i) for i in range(30)], [], d, {})
+    return next(f.severity for f in r.findings if f.category == "Storage")
+
+
+def test_small_drives_are_judged_by_percentage_only():
+    assert storage_severity(1, 0.95) == "ok"
+    assert storage_severity(8, 7) == "ok"
+    assert storage_severity(1, 0.1) == "warning"
+    assert storage_severity(1, 0.02) == "critical"
+
+
+def test_fixed_limits_still_apply_to_larger_drives():
+    assert storage_severity(32, 8) == "warning"
+    assert storage_severity(32, 1.9) == "critical"
