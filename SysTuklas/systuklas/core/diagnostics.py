@@ -49,6 +49,9 @@ class DiagnosticEngine:
     RAM_CRITICAL = 92.0
     DISK_FREE_WARN_PCT = 12.0
     DISK_FREE_CRIT_PCT = 5.0
+    # Fixed free-space limits only make sense for drives big enough to reach them;
+    # a nearly empty 1 GB USB stick is not "almost full".
+    DISK_FIXED_LIMIT_MIN_TOTAL = 16 * 1024 ** 3
     MIN_SAMPLES = 20
 
     def analyze(self, samples: list, processes: list, disks: list, system: dict,
@@ -207,15 +210,16 @@ class DiagnosticEngine:
         for d in sorted(usable, key=lambda d: d["free"] / d["total"]):
             free_pct = d["free"] / d["total"] * 100
             name = d["mountpoint"]
+            large = d["total"] >= self.DISK_FIXED_LIMIT_MIN_TOTAL
             detail = (f"{name} has {fmt_bytes(d['free'])} free of {fmt_bytes(d['total'])} "
                       f"({free_pct:.0f}% free, {d['percent']:.0f}% used).")
-            if free_pct < self.DISK_FREE_CRIT_PCT or d["free"] < 2 * 1024 ** 3:
+            if free_pct < self.DISK_FREE_CRIT_PCT or (large and d["free"] < 2 * 1024 ** 3):
                 problem = True
                 out.append(Finding("critical", "Storage", f"Drive {name} is almost full", detail,
                                    "Free up space now: empty the Recycle Bin, run Disk Cleanup, uninstall unused programs "
                                    "and move large files (videos, downloads) to another drive. Windows needs free space "
                                    "for updates and virtual memory."))
-            elif free_pct < self.DISK_FREE_WARN_PCT or d["free"] < 10 * 1024 ** 3:
+            elif free_pct < self.DISK_FREE_WARN_PCT or (large and d["free"] < 10 * 1024 ** 3):
                 problem = True
                 out.append(Finding("warning", "Storage", f"Drive {name} is running low on space", detail,
                                    "Clean up large or unused files soon to keep the drive responsive."))
